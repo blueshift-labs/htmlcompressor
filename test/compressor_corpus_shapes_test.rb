@@ -11,6 +11,17 @@ module HtmlCompressor
       File.read(File.join(File.expand_path(File.dirname(__FILE__)), 'resources', 'html', file), :encoding => 'UTF-8')
     end
 
+    def test_documentation_hints_in_quoted_attributes_keep_the_whole_email
+      %w[title alt data-note].product(['"', "'"], ['<style>', '<script>', '<!--[if mso]>']).each do |attribute, quote, hint|
+        tag = attribute == 'alt' ? 'img' : 'a'
+        opening = %Q{<#{tag} #{attribute}=#{quote}<!-- q #{hint} -->#{quote} href="#">}
+        body = tag == 'img' ? '' : 'qa</a>'
+        tail = '<style>.a{color:red}</style><p>after</p>'
+        source = opening + body + tail + '<!-- c -->'
+        assert_equal opening + body + tail, compressor.compress(source), source
+      end
+    end
+
     def compressor
       @compressor ||= Compressor.new(EmailSemantics::BSFT_OPTIONS)
     end

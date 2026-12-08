@@ -333,7 +333,9 @@ module HtmlCompressor
       ranges = []
       html.to_enum(:scan, PRESERVATION_BOUNDARY_PATTERN).each do
         token = Regexp.last_match
-        if token[:comment] && hint =~ token[:comment]
+        if !token[:raw] && HTML_START_TAG.match?(token[0]) && hint.match(token[0], 1)
+          ranges << (token.begin(0)...token.end(0))
+        elsif token[:comment] && hint =~ token[:comment]
           ranges << (token.begin(0)...token.end(0))
         elsif hint == CONDITIONAL_HINT && OUTLOOK_PADDED_CLOSER.match?(token[0], 1)
           # A closer inside an opaque token is literal text. Skip the whole
