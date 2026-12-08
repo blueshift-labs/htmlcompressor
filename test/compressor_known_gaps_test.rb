@@ -27,8 +27,8 @@ module HtmlCompressor
 
     # A literal `>` in text matches the tag-end side of inter-tag minification.
     # The escaped spelling `&gt;` is not affected.
-    def test_raw_greater_than_text_before_a_link_loses_its_space
-      assert_equal '<p>&gt;&gt; <a href="https://example.com">Review</a></p><p>>><a href="https://example.com">Review</a></p>',
+    def test_raw_greater_than_text_before_a_link_keeps_its_space
+      assert_equal '<p>&gt;&gt; <a href="https://example.com">Review</a></p><p>>> <a href="https://example.com">Review</a></p>',
         compress('<p>&gt;&gt; <a href="https://example.com">Review</a></p><p>>> <a href="https://example.com">Review</a></p>'), GAP
     end
 

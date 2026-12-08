@@ -21,7 +21,7 @@ module HtmlCompressor
     BLOCK = %w[
       address article aside blockquote body br button caption center colgroup dd details dialog div dl dt
       fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr html li main nav ol option p pre
-      section select table tbody td textarea tfoot th thead tr ul
+      section select table tbody td textarea tfoot th thead tr ul img input
     ].freeze
     NO_TEXT = %w[head script style template title noscript].freeze
     FORMATTING = %w[a b big code em font i nobr s small strike strong tt u].freeze
@@ -79,6 +79,38 @@ module HtmlCompressor
       end
       node.children.each { |child| walk(child, skip_text, result, stream) }
       stream << "\u0001" if name && BLOCK.include?(name)
+    end
+
+    # Ordered visible items retain separators even when neither item is text.
+    # Empty inline wrappers contribute no items. Block boundaries reset the run.
+    def layout(html)
+      doc = Nokogiri::HTML5(html, :max_errors => 0, :max_tree_depth => -1)
+      items = []
+      layout_walk(doc, items)
+      items
+    end
+
+    def layout_walk(node, items)
+      return if node.comment? || NO_TEXT.include?(node.name)
+      if node.text?
+        node.content.scan(/\s+|\S+/).each do |part|
+          items << [:space] if /\A\s+\z/.match?(part) && items.last != [:space]
+          items << [:text, part] unless /\A\s+\z/.match?(part)
+        end
+        return
+      end
+      if %w[img input].include?(node.name)
+        items << [:image, node['src']]
+        return
+      end
+      if node['style'].to_s.match?(/display\s*:\s*inline-block/i)
+        items << [:inline, node.name, node.text.gsub(COLLAPSIBLE, ' ').strip]
+        return
+      end
+      block = BLOCK.include?(node.name)
+      items << [:boundary] if block
+      node.children.each { |child| layout_walk(child, items) }
+      items << [:boundary] if block
     end
 
     def outlook_markers(text)

@@ -84,24 +84,11 @@ module HtmlCompressor
     COMMENT_JOIN_BOUNDARY = /(?:&[A-Za-z0-9#]*|<)(?=<!--)/
     INLINE_ELEMENTS = 'a|abbr|acronym|b|bdi|bdo|big|button|cite|code|data|del|dfn|em|font|i|img|input|ins|kbd|' \
       'label|mark|meter|nobr|output|picture|q|ruby|s|samp|select|small|span|strike|strong|sub|sup|time|tt|u|var|wbr'
-    INTERTAG_PATTERN_TAG_TAG = /
-      (?<left><\/?(?:#{INLINE_ELEMENTS})(?=[\s\/>])#{HTML_TAG_TAIL}|>)
-      (?<space>\s+)(?=<(?:\/?(?<right>#{INLINE_ELEMENTS})(?=[\s\/>]))?)
-    /ix
-    # Outlook conditional blocks are invisible in HTML5 clients, so whitespace
-    # between one and an inline element still separates the words around it.
-    # Other preserved blocks keep the original tag-adjacent minification.
-    INTERTAG_PATTERN_TAG_CUSTOM = /
-      (?<left><\/?(?:#{INLINE_ELEMENTS})(?=[\s\/>])#{HTML_TAG_TAIL}|>)\s+(?=%%%~COMPRESS~(?<kind>[A-Z]+))
-    /ix
-    INTERTAG_PATTERN_CUSTOM_TAG = /
-      (?<block>%%%~COMPRESS~(?<kind>[A-Z]+)\d*~\d+~%%%)\s+(?=<(?<right>\/?(?:#{INLINE_ELEMENTS})(?=[\s\/>]))?)
-    /ix
-    # Between two blocks, keep one space if either is a conditional: the
-    # visible content on each side may be inline.
-    INTERTAG_PATTERN_CUSTOM_CUSTOM = /
-      (?<block>%%%~COMPRESS~(?<left>[A-Z]+)\d*~\d+~%%%)\s+(?=%%%~COMPRESS~(?<right>[A-Z]+))
-    /x
+    INLINE_ELEMENT_NAME = /\A(?:#{INLINE_ELEMENTS})\z/i
+    INLINE_CONTEXT_PATTERN = Regexp.union(
+      COMMENT_REMOVAL_BOUNDARY_PATTERN, /%%%~COMPRESS~(?:[A-Z]+\d*)~\d+~%%%/,
+      /\s+|[^\s<%]+|[<%]/
+    )
     MULTISPACE_PATTERN = Regexp.new("\\s+", Regexp::MULTILINE | Regexp::IGNORECASE)
     QUOTED_URL_WHITESPACE_CANDIDATE = /\b(?:href|src)\s*=\s*(?:"[^"]*\s|'[^']*\s)/i
     HTML_START_TAG = /\A<[a-z][^\s\/<>"']*#{HTML_TAG_TAIL}/i
@@ -263,7 +250,13 @@ module HtmlCompressor
       html = preserve_blocks(html, preBlocks, taBlocks, scriptBlocks, styleBlocks, eventBlocks, condCommentBlocks, skipBlocks, lineBreakBlocks, userBlocks)
 
       # process pure html
-      html = process_html(html)
+      blocks = {
+        'COND' => condCommentBlocks, 'PRE' => preBlocks, 'TEXTAREA' => taBlocks,
+        'SCRIPT' => scriptBlocks, 'STYLE' => styleBlocks, 'EVENT' => eventBlocks,
+        'LT' => lineBreakBlocks, 'SKIP' => skipBlocks
+      }
+      userBlocks.each_with_index { |group, i| blocks["USER#{i}"] = group }
+      html = process_html(html, blocks)
 
       # process preserved blocks
       process_preserved_blocks(preBlocks, taBlocks, scriptBlocks, styleBlocks, eventBlocks, condCommentBlocks, skipBlocks, lineBreakBlocks, userBlocks)
@@ -673,7 +666,7 @@ module HtmlCompressor
       source.sub(EVENT_JS_PROTOCOL_PATTERN, '\1')
     end
 
-    def process_html(html)
+    def process_html(html, blocks = {})
 
       # remove comments
       html = remove_comments(html)
@@ -712,7 +705,7 @@ module HtmlCompressor
       html = preserve_quoted_url_values(html, url_values)
 
       # remove inter-tag spaces
-      html = remove_intertag_spaces(html)
+      html = remove_intertag_spaces(html, blocks)
 
       # remove multi whitespace characters
       html = remove_multi_spaces(html)
@@ -903,30 +896,60 @@ module HtmlCompressor
       html
     end
 
-    def remove_intertag_spaces(html)
-
-      # remove inter-tag spaces
-      if @options[:remove_intertag_spaces]
-        html = html.gsub(INTERTAG_PATTERN_TAG_TAG) do
-          match = Regexp.last_match
-          left = match[:left]
-          left != '>' && match[:right] ? left + match[:space] : left
-        end
-        html = html.gsub(INTERTAG_PATTERN_TAG_CUSTOM) do
-          match = Regexp.last_match
-          match[:kind] == 'COND' && match[:left] != '>' ? match[:left] + ' ' : match[:left]
-        end
-        html = html.gsub(INTERTAG_PATTERN_CUSTOM_TAG) do
-          match = Regexp.last_match
-          match[:kind] == 'COND' && match[:right] ? match[:block] + ' ' : match[:block]
-        end
-        html = html.gsub(INTERTAG_PATTERN_CUSTOM_CUSTOM) do
-          match = Regexp.last_match
-          [match[:left], match[:right]].include?('COND') ? match[:block] + ' ' : match[:block]
+    # Inline tags and hidden conditionals do not themselves provide visible
+    # content. Follow them to text on both sides before keeping a separator.
+    def inline_context_tokens(html, blocks)
+      html.to_enum(:scan, INLINE_CONTEXT_PATTERN).map do
+        match = Regexp.last_match
+        token = match[0]
+        if match[:raw] && match[:raw].casecmp('script').zero? &&
+            @options[:js_template_types].include?(script_type(token[0...match.begin(:raw_body) - match.begin(0)]))
+          opening = token[0...match.begin(:raw_body) - match.begin(0)]
+          closing = token[match.end(:raw_body) - match.begin(0)..-1]
+          [opening + remove_intertag_spaces(match[:raw_body], blocks).strip + closing, :markup, [:boundary]]
+        elsif (placeholder = TEMP_BLOCK_PATTERN.match(token)) && placeholder[0] == token
+          body = blocks.fetch(placeholder[1], [])[placeholder[2].to_i].to_s
+          edges = if %w[COND SKIP].include?(placeholder[1]) || placeholder[1].start_with?('USER')
+            inline_context_tokens(body, blocks).flat_map { |entry| entry[2] }
+          else
+            [:boundary]
+          end
+          [token, :markup, edges]
+        elsif token.start_with?('<!--') || OUTLOOK_PADDED_CLOSER.match?(token)
+          [token, :markup, []]
+        elsif token.start_with?('<')
+          name = token[/\A<\/?([a-z][\w:-]*)/i, 1]
+          inline = name && INLINE_ELEMENT_NAME.match?(name)
+          boundary = !inline || %w[img input wbr].include?(name.downcase)
+          [token, :markup, boundary ? [:boundary] : []]
+        elsif /\A\s+\z/.match?(token)
+          [token, :space, []]
+        else
+          [token, :text, [:text]]
         end
       end
+    end
 
-      html
+    def remove_intertag_spaces(html, blocks = {})
+      return html unless @options[:remove_intertag_spaces]
+
+      tokens = inline_context_tokens(html, blocks)
+      right = Array.new(tokens.length)
+      nearest = :boundary
+      (tokens.length - 1).downto(0) do |index|
+        right[index] = nearest
+        nearest = tokens[index][2].first unless tokens[index][2].empty?
+      end
+      nearest = :boundary
+      tokens.each_with_index.map do |entry, index|
+        text, kind, edges = entry
+        if kind == :space && index > 0 && tokens[index - 1][1] == :markup &&
+            tokens[index + 1] && tokens[index + 1][1] == :markup
+          text = nearest == :text && right[index] == :text ? text : ''
+        end
+        nearest = edges.last unless edges.empty?
+        text
+      end.join
     end
 
     def remove_spaces_inside_tags(html)

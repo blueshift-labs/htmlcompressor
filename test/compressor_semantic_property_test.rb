@@ -91,6 +91,24 @@ module HtmlCompressor
       end
     end
 
+    def test_layout_separators_do_not_add_image_gaps_or_join_text
+      seed = Integer(ENV.fetch('HTMLCOMPRESSOR_SEED', '5014'))
+      count = Integer(ENV.fetch('HTMLCOMPRESSOR_SEMANTIC_CASES', '120'))
+      random = Random.new(seed)
+      count.times do |index|
+        text = random.rand(2).zero?
+        left = text ? '<a>Home</a>' : '<a><img src="a.png"></a>'
+        right = text ? '<font>Shop</font>' : '<img src="b.png">'
+        hidden = '<!--[if mso]>|<![endif]-->'
+        source = left + JOINERS.sample(:random => random) + hidden + JOINERS.sample(:random => random) + right
+        output = compressor.compress(source)
+        expected_space = text && /\s/.match?(source.gsub(/<[^>]*>/, ''))
+        items = EmailSemantics.layout(output)
+        actual_space = items.include?([:space])
+        assert_equal expected_space, actual_space, "seed=#{seed} case=#{index} source=#{source.inspect}"
+      end
+    end
+
     private
 
     def compressor

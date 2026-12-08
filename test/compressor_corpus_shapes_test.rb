@@ -15,6 +15,30 @@ module HtmlCompressor
       @compressor ||= Compressor.new(EmailSemantics::BSFT_OPTIONS)
     end
 
+    def test_image_and_column_layouts_match_the_pin_without_inline_gaps
+      cases = [
+        ["<table><tr><td>\n<img width=\"300\" src=\"a.png\">\n<img width=\"300\" src=\"b.png\">\n</td></tr></table>",
+         '<table><tr><td><img width="300" src="a.png"><img width="300" src="b.png"></td></tr></table>'],
+        ["<a href=\"x\">\n<img src=\"a.png\">\n</a>", '<a href="x"><img src="a.png"></a>'],
+        ['<img src="a"> <img src="b">', '<img src="a"><img src="b">'],
+        ['<a><img src="a"></a> <a><img src="b"></a>', '<a><img src="a"></a><a><img src="b"></a>'],
+        ['<span>Text</span> <img src="a">', '<span>Text</span><img src="a">']
+      ]
+      columns = '<div style="display:inline-block;width:50%">A</div>' +
+        "\n<!--[if mso]></td><![endif]-->\n<!--[if mso]><td><![endif]-->\n" +
+        '<div style="display:inline-block;width:50%">B</div>'
+      cases << [columns, columns.delete("\n")]
+      cases.each { |source, expected| assert_equal expected, compressor.compress(source), source }
+    end
+
+    def test_layout_fingerprint_detects_image_separators_and_text_fusion
+      refute_equal EmailSemantics.layout('<img><img>'), EmailSemantics.layout('<img> <img>')
+      refute_equal EmailSemantics.layout('<font>Shop</font><font>now</font>'),
+        EmailSemantics.layout('<font>Shop</font> <font>now</font>')
+      assert_equal '<font>Shop</font> <font>now</font>',
+        compressor.compress('<font>Shop</font> <font>now</font>')
+    end
+
     def wrap(body, head = '')
       "<!DOCTYPE html><html><head><meta charset=\"utf-8\">#{head}</head><body>#{body}</body></html>"
     end
