@@ -1,13 +1,11 @@
 require 'minitest/autorun'
 require 'htmlcompressor/compressor'
+require_relative 'support/email_semantics'
 
 module HtmlCompressor
 
   module TestFixtures
-    EMAIL_PRESERVE_PATTERNS = [
-      /\s?\{%.*?%\}\s?/im, /\s?\{\{.*?\}\}\s?/im,
-      /<!--<!\[endif\]-->/im, /<!--\[if !mso\]><!-->/im, /<!-- End -->/im, /<!-->/im
-    ].freeze
+    EMAIL_PRESERVE_PATTERNS = EmailSemantics::BSFT_OPTIONS.fetch(:preserve_patterns)
   end
 
   class TestCompressor < Minitest::Test

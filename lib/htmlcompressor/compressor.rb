@@ -494,6 +494,16 @@ module HtmlCompressor
         match[1] + message_format(TEMP_TEXT_AREA_BLOCK, index) + match[3]
       end
 
+      # Preserve unmatched reveal openers before custom patterns can split
+      # their HTML comment terminator from the conditional opener.
+      html = preserve_outside_comments(html, /#{OUTLOOK_COMMENT_OPENER}#{OUTLOOK_REVEAL_MARKER}/,
+        candidates, CONDITIONAL_HINT) do |match|
+        opening = match[0]
+        skipBlocks << opening
+        skipBlockIndex += 1
+        message_format(TEMP_SKIP_BLOCK, skipBlockIndex)
+      end
+
       # preserve user blocks
       preservePatterns = @options[:preserve_patterns]
       unless (preservePatterns.nil?)

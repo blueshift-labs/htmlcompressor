@@ -22,6 +22,15 @@ module HtmlCompressor
       end
     end
 
+    def test_standard_reveal_block_survives_without_a_user_pattern_for_its_opener
+      opening = '<!--[if !mso]><!-->'
+      patterns = EmailSemantics::BSFT_OPTIONS.fetch(:preserve_patterns)
+      refute patterns.any? { |pattern| (match = pattern.match(opening)) && match[0] == opening }
+      source = opening + '<a href="/offer">Offer</a><!--<![endif]-->'
+      assert_equal source, compressor.compress(source)
+      assert_same patterns, TestFixtures::EMAIL_PRESERVE_PATTERNS
+    end
+
     def compressor
       @compressor ||= Compressor.new(EmailSemantics::BSFT_OPTIONS)
     end
