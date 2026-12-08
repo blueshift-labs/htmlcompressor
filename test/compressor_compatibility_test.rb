@@ -113,8 +113,8 @@ module HtmlCompressor
       assert_equal '<div>Shop</div><div>now</div>', compressor.compress("<div>Shop</div> \n <div>now</div>")
     end
 
-    def test_intertag_minification_keeps_spacing_inside_a_link_and_around_inline_images
-      source = '<div> <a href="/offer"><span>Blue</span> </a>shoes <img src="badge.png"><strong>Sale</strong> </div>'
+    def test_intertag_minification_keeps_text_spacing_and_drops_the_gap_after_an_image
+      source = '<div> <a href="/offer"><span>Blue</span> </a>shoes <img src="badge.png"> <strong>Sale</strong> </div>'
       expected = '<div><a href="/offer"><span>Blue</span> </a>shoes <img src="badge.png"><strong>Sale</strong></div>'
 
       assert_equal expected, Compressor.new(:remove_intertag_spaces => true).compress(source)
