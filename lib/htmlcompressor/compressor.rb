@@ -911,6 +911,7 @@ module HtmlCompressor
     # Inline tags and hidden conditionals do not themselves provide visible
     # content. Follow them to text on both sides before keeping a separator.
     def inline_context_tokens(html, blocks)
+      inline_stack = []
       html.to_enum(:scan, INLINE_CONTEXT_PATTERN).map do
         match = Regexp.last_match
         token = match[0]
@@ -933,6 +934,16 @@ module HtmlCompressor
           name = token[/\A<\/?([a-z][\w:-]*)/i, 1]
           inline = name && INLINE_ELEMENT_NAME.match?(name)
           boundary = !inline || %w[img input wbr].include?(name.downcase)
+          if inline && !boundary
+            if token.start_with?('</')
+              position = inline_stack.rindex { |entry| entry[0] == name.downcase }
+              boundary = inline_stack.slice!(position..-1).first[1] if position
+            else
+              style = /\sstyle\s*=\s*(["'])(.*?)\1/im.match(token)
+              boundary = style && /(?:\A|;)\s*display\s*:\s*inline-block\b/i.match?(style[2])
+              inline_stack << [name.downcase, !!boundary]
+            end
+          end
           [token, :markup, boundary ? [:boundary] : []]
         elsif /\A\s+\z/.match?(token)
           [token, :space, []]

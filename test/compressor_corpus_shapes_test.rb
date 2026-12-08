@@ -48,6 +48,8 @@ module HtmlCompressor
         "\n<!--[if mso]></td><![endif]-->\n<!--[if mso]><td><![endif]-->\n" +
         '<div style="display:inline-block;width:50%">B</div>'
       cases << [columns, columns.delete("\n")]
+      menu = '<a style="display:inline-block">Home</a> <a style="display:inline-block">Shop</a>'
+      cases << [menu, menu.sub('</a> <a', '</a><a')]
       cases.each { |source, expected| assert_equal expected, compressor.compress(source), source }
     end
 

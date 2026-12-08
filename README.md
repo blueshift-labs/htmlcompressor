@@ -238,13 +238,14 @@ words.
 
 Intertag whitespace is kept when both nearest visible neighbours are text,
 looking through inline wrappers and preserved Outlook blocks. Image-only
-anchors, adjacent images, and block boundaries use the pin's gap removal.
+anchors, adjacent images, elements styled `display:inline-block`, and block
+boundaries use the pin's gap removal.
 The layout fingerprint records ordered text, image and inline-block items
 and their whitespace separators. The generated layout property checks that
 compression removes image-layout gaps while keeping text separators.
 
 The shared email preservation patterns come directly from
-\`EmailSemantics::BSFT_OPTIONS\`, including the production \`!mso\` spelling.
+`EmailSemantics::BSFT_OPTIONS`, including the production `!mso` spelling.
 The reveal-block regression verifies that the compressor preserves the
 standard opener without a custom pattern protecting it.
 

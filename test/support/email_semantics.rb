@@ -75,10 +75,11 @@ module HtmlCompressor
         # Count, not bytes: CSS minification legitimately rewrites the body.
         result[:styles] << 'style' if name == 'style' && !node.content.strip.empty?
         skip_text ||= NO_TEXT.include?(name)
-        stream << "\u0001" if BLOCK.include?(name)
+        block = BLOCK.include?(name) || node['style'].to_s.match?(/display\s*:\s*inline-block/i)
+        stream << "\u0001" if block
       end
       node.children.each { |child| walk(child, skip_text, result, stream) }
-      stream << "\u0001" if name && BLOCK.include?(name)
+      stream << "\u0001" if name && block
     end
 
     # Ordered visible items retain separators even when neither item is text.
