@@ -47,6 +47,10 @@ options = {
 }
 ```
 
+With `remove_intertag_spaces` enabled, whitespace between recognized inline
+elements is retained so adjacent words do not run together. Stylesheets that
+match a configured preserve pattern are kept out of the CSS minifier.
+
 Htmlcompressor also ships a rack middleware that can be used with rails, sinatra or rack.
 
 **However keep in mind that compression is slow (especially when also compressing javascript or css) and can negatively impact the performance of your website. Take your measurements and adopt a different strategy if necessary**
@@ -163,6 +167,87 @@ options = {
 ## Statistics
 
 As of now the statistic framework hasn't been ported. Refer to original [htmlcompressor documentation](http://code.google.com/p/htmlcompressor/) for statistics on minified pages.
+
+## Compatibility tests
+
+Run the normal suite with `bundle exec rake test`. The property suite uses
+the existing Minitest dependency and is runnable on its own:
+
+```sh
+ruby -Ilib:test test/compressor_property_test.rb
+HTMLCOMPRESSOR_SEED=4975 HTMLCOMPRESSOR_CASES=1000 ruby -Ilib:test test/compressor_property_test.rb
+```
+
+The default seed is `5014`, with 240 inputs per property. Generated inputs
+combine supported email fragments. The tests check removal and retention of
+comments, exact output for protected fragments, reuse of a compressor, and
+repeat compression of stable inputs. On failure, the suite prints the seed,
+case number, and a smaller input obtained by removing unrelated fragments.
+Keep a named regression when a generated case identifies a new defect.
+
+The compatibility fixtures use this gem's options and expected output.
+They take behavioral cases from these upstream suites:
+
+| Reference | Cases adapted or checked |
+| --- | --- |
+| [Java HtmlCompressor](https://github.com/serg472/htmlcompressor/blob/master/src/test/java/com/googlecode/htmlcompressor/compressor/HtmlCompressorTest.java) and [upstream Ruby htmlcompressor](https://github.com/paolochiodi/htmlcompressor/blob/master/test/compressor_test.rb) | Preserve-pattern ordering, skip blocks, and CSS/JavaScript compressor calls |
+| [html-minifier-terser](https://github.com/terser/html-minifier-terser/blob/master/tests/minifier.spec.js) and [htmlnano](https://github.com/posthtml/htmlnano/blob/master/test/modules/removeComments.ts) | Revealed conditional comments, template fragments, inline separators, and comment-shaped literal text |
+| [Go minify](https://github.com/tdewolff/minify/blob/master/html/html_test.go) and [Rust minify-html](https://github.com/wilsonzlin/minify-html/blob/master/minify-html/src/tests/mod.rs) | Outlook-specific fragments, SSI, raw-text bodies, and opaque template syntax |
+| [Python htmlmin](https://github.com/mankyd/htmlmin/blob/master/htmlmin/tests/tests.py) and [PHP HtmlMin](https://github.com/voku/HtmlMin/blob/master/tests/HtmlMinTest.php) | Comment and whitespace options, Unicode spaces, JSON scripts, and protected content inside templates |
+| [.NET WebMarkupMin](https://github.com/Taritsyn/WebMarkupMin/tree/master/test/WebMarkupMin.Tests/Html/Common/Minification) | Comment delimiters inside CSS and JavaScript, CDATA, and alternating Outlook forms |
+
+The email fixtures cover transactional and recommendation messages with
+preheaders, responsive CSS, Outlook fallbacks, tracking URLs, Liquid, and
+right-to-left text. The comment regressions also cover quoted attribute
+values, comment delimiters next to character references, and preformatted
+content. If the source contains a literal internal placeholder, the
+compressor returns the source unchanged to prevent incorrect substitution.
+
+### Semantic email tests
+
+Byte expectations cannot show whether a mail client still sees the same
+email. These suites compare what a client sees instead, using
+`Nokogiri::HTML5` (the WHATWG parsing algorithm Gmail, Apple Mail, and
+browsers follow) and Liquid 4 rendering in the default lax mode used by BSFT
+sends. Both are development dependencies. The oracle lives in
+`test/support/email_semantics.rb` and compares links, images, non-empty
+stylesheets, the Outlook conditional sequence, Liquid tokens, `alt` and
+`title` text, element counts, and the visible word sequence. Inline
+boundaries do not separate words, so a removed separator shows up as fused
+words.
+
+- `test/compressor_semantic_property_test.rb` generates emails from markup
+  shapes seen while replaying 16,669 stored templates from three accounts.
+  Every case runs with BSFT's exact options. It asserts that clients see the
+  same email, the Liquid-rendered email matches for each branch context,
+  valid Liquid stays valid, and recompression changes nothing visible. Use
+  `HTMLCOMPRESSOR_SEED` and `HTMLCOMPRESSOR_SEMANTIC_CASES` (default 120).
+  Failures shrink to the fewest shapes that still fail.
+- `test/compressor_corpus_shapes_test.rb` holds named regressions for those
+  shapes. Examples: Liquid in CSS (`{` followed by `{%`, comparison
+  operators, decimal filter arguments), a closed comment that keeps a
+  stylesheet visible, editor comments inside Outlook branches, block markup
+  nested in links, Liquid-built `href` branches, and whitespace around
+  Outlook blocks between inline elements.
+- `test/compressor_known_gaps_test.rb` records current output for cosmetic
+  gaps shared with the original fork pin: `=` and `>` inside quoted
+  attribute values, a body `<style>`
+  between inline links, Liquid inside ordinary HTML comments, an unquoted URL
+  before `/>`, and an Outlook closer written inside an ordinary comment. When
+  a fix changes one of them, update the expectation and this list.
+
+Intertag whitespace is kept when both nearest visible neighbours are text,
+looking through inline wrappers and preserved Outlook blocks. Image-only
+anchors, adjacent images, elements styled `display:inline-block`, and block
+boundaries use the pin's gap removal.
+The layout fingerprint records ordered text, image and inline-block items
+and their whitespace separators. The generated layout property checks that
+compression removes image-layout gaps while keeping text separators.
+
+The shared email preservation patterns come directly from
+`EmailSemantics::BSFT_OPTIONS`, including the production `!mso` spelling.
+The reveal-block regression verifies that the compressor preserves the
+standard opener without a custom pattern protecting it.
 
 ## License
 
