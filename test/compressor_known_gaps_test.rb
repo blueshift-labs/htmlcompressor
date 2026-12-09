@@ -15,8 +15,8 @@ module HtmlCompressor
 
     # Inside-tag passes treat `=` in a quoted value as an attribute assignment.
     def test_spaces_around_equals_inside_a_quoted_alt_are_removed
-      assert_equal '<p><img alt="You + Loan=A Smart Move" src="https://example.com/a.png"></p>',
-        compress('<p><img alt="You + Loan = A Smart Move" src="https://example.com/a.png"></p>'), GAP
+      assert_equal '<p><img alt="Save + Earn=More" src="https://example.com/a.png"></p>',
+        compress('<p><img alt="Save + Earn = More" src="https://example.com/a.png"></p>'), GAP
     end
 
     # Inside-tag passes treat `>` in a quoted value as the end of the tag.

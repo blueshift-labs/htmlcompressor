@@ -4,7 +4,7 @@ require_relative 'support/email_semantics'
 
 module HtmlCompressor
   # Named regressions for markup shapes seen while replaying stored templates
-  # from Sweetwater, Optimalprint and LendingTree with BSFT's options. Inputs are
+  # with BSFT's options. Inputs are
   # synthetic and keep only the structure that affected the replay.
   class TestCompressorCorpusShapes < Minitest::Test
     def read_resource(file)
